@@ -223,6 +223,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   function drawTinySigil(canvas, seed, phase) {
     const ctx = canvas.getContext("2d");
+    if (!ctx) return;
     const width = canvas.width;
     const height = canvas.height;
     ctx.clearRect(0, 0, width, height);
@@ -729,6 +730,7 @@ window.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
       hideSecret();
       state.seed = Engine.generateSeed();
+      state.omenIndex = 0;
       applyState();
       resetIdleTimer();
       return;

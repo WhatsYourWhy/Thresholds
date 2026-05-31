@@ -382,9 +382,10 @@
   }
 
   function hashString(input) {
+    const str = String(input || "");
     let hash = 2166136261;
-    for (let index = 0; index < input.length; index += 1) {
-      hash ^= input.charCodeAt(index);
+    for (let index = 0; index < str.length; index += 1) {
+      hash ^= str.charCodeAt(index);
       hash = Math.imul(hash, 16777619);
     }
     return hash >>> 0;
@@ -954,6 +955,7 @@
       if (frameHandle) {
         global.cancelAnimationFrame(frameHandle);
       }
+      global.removeEventListener("resize", resize);
     }
 
     resize();
@@ -1133,6 +1135,8 @@
         ctx.resume();
       }
       if (gainNode) {
+        const currGain = gainNode.gain.value;
+        gainNode.gain.setValueAtTime(currGain, ctx.currentTime);
         gainNode.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 1.2);
       }
       active = true;
@@ -1140,6 +1144,8 @@
 
     function disable() {
       if (gainNode) {
+        const currGain = gainNode.gain.value;
+        gainNode.gain.setValueAtTime(currGain, ctx.currentTime);
         gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.8);
       }
       active = false;
@@ -1198,6 +1204,7 @@
     }
 
     function applySeedToNodes(seed) {
+      if (!osc1 || !osc2 || !ctx) return;
       const hash = hashString(seed || "threshold");
       const baseNotes = [41.2, 43.65, 49.0, 55.0, 65.41];
       let rootNote = baseNotes[hash % baseNotes.length];
