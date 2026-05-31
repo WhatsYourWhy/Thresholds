@@ -429,6 +429,9 @@
         async function revealKey() {
           try {
             const response = await fetch("forgotten.key");
+            if (!response.ok) {
+              throw new Error("Key response not OK");
+            }
             const encoded = await response.text();
             const decoded = Engine.decodeBase64(encoded);
             decodedOutput.textContent =
@@ -449,9 +452,15 @@
         copyButton.addEventListener("click", async () => {
           const value = decodedOutput.textContent.trim();
           if (!value || value === "The chamber is waiting.") return;
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(value);
-            memoryNote.textContent = "The address has been copied.";
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(value);
+              memoryNote.textContent = "The address has been copied.";
+            } else {
+              memoryNote.textContent = "Clipboard not supported. Copy the address manually.";
+            }
+          } catch (error) {
+            memoryNote.textContent = "Failed to copy. Copy the address manually.";
           }
         });
 

@@ -561,7 +561,7 @@
   <body>
     <div class="grain" aria-hidden="true"></div>
     <div class="layout">
-      <aside class="panel">
+      <aside class="panel" aria-labelledby="observatory-title">
         <div class="micro">Threshold Observatory</div>
         <h1 id="observatory-title">The room, from farther away.</h1>
         <p id="observatory-copy">
@@ -1044,12 +1044,14 @@
               noise: "val-noise",
               speed: "val-speed",
             }[key];
-            const displayEl = document.getElementById(displayId);
-            if (displayEl) {
-              displayEl.textContent =
-                typeof val === "number" && key !== "iterations"
-                  ? val.toFixed(2)
-                  : val;
+            if (displayId) {
+              const displayEl = document.getElementById(displayId);
+              if (displayEl) {
+                displayEl.textContent =
+                  typeof val === "number" && key !== "iterations"
+                    ? val.toFixed(2)
+                    : val;
+              }
             }
           };
 
@@ -1072,21 +1074,21 @@
           });
           colorBg.addEventListener("input", (e) => {
             updateOverride("background", e.target.value);
-            updateTheme();
           });
           colorLine.addEventListener("input", (e) => {
             updateOverride("line", e.target.value);
-            updateTheme();
           });
           colorAccent.addEventListener("input", (e) => {
             updateOverride("accent", e.target.value);
-            updateTheme();
           });
         }
 
         async function loadManifest() {
           try {
             const response = await fetch("../threshold.yaml");
+            if (!response.ok) {
+              throw new Error("Manifest response not OK");
+            }
             const text = await response.text();
             state.manifestEntries = Engine.parseManifest(text);
           } catch (error) {
@@ -1211,13 +1213,15 @@
           slidersSection.open = window.innerWidth > 960;
         }
 
-        if (hasVisitedAll()) {
+        if (hasVisitedAll() || voidActive) {
           const selectModeEl = document.getElementById("select-mode");
           if (selectModeEl) {
-            const opt = document.createElement("option");
-            opt.value = "void";
-            opt.textContent = "void (unlocked)";
-            selectModeEl.appendChild(opt);
+            if (!selectModeEl.querySelector("option[value='void']")) {
+              const opt = document.createElement("option");
+              opt.value = "void";
+              opt.textContent = hasVisitedAll() ? "void (unlocked)" : "void (active)";
+              selectModeEl.appendChild(opt);
+            }
           }
         }
 
