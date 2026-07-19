@@ -169,15 +169,23 @@ window.addEventListener("DOMContentLoaded", () => {
     const isTriad = hasVisitedAll() ? "threefold" : "incomplete";
     const overrides = state.voidActive ? { void: true } : {};
     const palette = Engine.derivePalette(state.seed, state.phase, overrides);
+    // At the crossing itself, the ledger has just taken this seed down —
+    // "just written" is the tell that something noticed you. Only a seed
+    // the ledger held *before* this arrival reads as remembered.
+    const memoryValue =
+      state.phase === "cross"
+        ? state.rememberedAtCross
+          ? "remembered"
+          : "just written"
+        : isRemembered(state.seed)
+          ? "remembered"
+          : "unwritten";
     const rows = state.manifestEntries.concat([
       { key: "seed", value: state.seed },
       { key: "phase", value: state.phase },
       { key: "drift", value: derived.drift[0] },
       { key: "palette", value: palette.name },
-      {
-        key: "memory",
-        value: isRemembered(state.seed) ? "remembered" : "unwritten",
-      },
+      { key: "memory", value: memoryValue },
       { key: "corridors", value: isTriad },
     ]);
 

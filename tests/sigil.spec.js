@@ -400,6 +400,7 @@ test.describe("threshold room", () => {
     await expect(page.locator("body")).toHaveAttribute("data-phase", "cross");
 
     // First crossing: the ledger records it, but the room offers nothing yet.
+    await expect(page.locator("#manifest-list")).toContainText("just written");
     await page.locator("#phase-button").click();
     await expect(page.locator("body")).toHaveAttribute(
       "data-phase",
