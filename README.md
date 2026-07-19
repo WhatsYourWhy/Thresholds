@@ -40,7 +40,7 @@ python -m http.server 8000
 ```
 
 > [!NOTE]  
-> *The entry point lies at `http://localhost:8000/`. Let it listen.*
+> _The entry point lies at `http://localhost:8000/`. Let it listen._
 
 To run the automated tests:
 
@@ -53,15 +53,21 @@ npx playwright test
 
 All shortcuts are active when no input field is focused.
 
-| Key | Action |
-|-----|--------|
-| `R` | Reseed — generate a new seed |
-| `M` | Toggle the live manifest panel |
-| `C` | Capture the current echo |
-| `V` | Invoke a new omen (cycle verse) |
-| `A` | Toggle ambient resonance audio |
-| `P` | Advance phase (Observatory) |
-| `Esc` | Dismiss the soft secret |
+| Key   | Action                          |
+| ----- | ------------------------------- |
+| `R`   | Reseed — generate a new seed    |
+| `M`   | Toggle the live manifest panel  |
+| `C`   | Capture the current echo        |
+| `V`   | Invoke a new omen (cycle verse) |
+| `A`   | Toggle ambient resonance audio  |
+| `P`   | Advance phase (Observatory)     |
+| `Esc` | Dismiss the soft secret         |
+
+## The Return
+
+approach → listen → cross is the cycle the room admits to. But the room keeps a private ledger of every seed that reaches the crossing, held only on your machine. Arrive at the crossing a second time with a seed the ledger remembers, and the room opens a phase it does not advertise — slower, paler, and doubled, the sigil trailed by a ghost of where it just was.
+
+A return link handed to a stranger finds only the approach. The room keeps its own ledger.
 
 ## The Resonance System
 
@@ -77,7 +83,7 @@ The ambient audio layer (`createResonanceCircuit`) uses a dual-oscillator Web Au
 
 See `CONTRIBUTING.md` if you intend to alter the resonance of this place. But remember: the room rewards patience more than force.
 
-<!-- 
-  A held gesture counts as a sentence here. 
-  The same seed will always find the same hush. 
+<!--
+  A held gesture counts as a sentence here.
+  The same seed will always find the same hush.
 -->
