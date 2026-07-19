@@ -29,6 +29,40 @@ window.addEventListener("DOMContentLoaded", () => {
 
   recordVisit("room");
 
+  // The room's private ledger: every seed that has ever reached the crossing.
+  // It never leaves this machine. The return phase only opens for seeds
+  // the ledger remembers.
+  const CROSSINGS_KEY = "threshold-crossings-v1";
+
+  function readCrossings() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CROSSINGS_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((entry) => typeof entry === "string");
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function isRemembered(seed) {
+    return readCrossings().includes(seed);
+  }
+
+  function recordCrossing(seed) {
+    try {
+      const crossings = readCrossings();
+      if (!crossings.includes(seed)) {
+        crossings.push(seed);
+        localStorage.setItem(
+          CROSSINGS_KEY,
+          JSON.stringify(crossings.slice(-64)),
+        );
+      }
+    } catch (e) {
+      // the ledger is optional; the room simply forgets
+    }
+  }
+
   const search = new URLSearchParams(window.location.search);
   const reduceMotion =
     window.matchMedia &&
@@ -36,7 +70,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const state = {
     seed: Engine.sanitizeSeed(search.get("seed")) || Engine.generateSeed(),
-    phase: Engine.parsePhase(search.get("phase")),
+    phase: Engine.parsePhase(search.get("phase"), true),
     persistSeed: search.has("seed"),
     manifestOpen: window.innerWidth > 1080,
     secretVisible: false,
@@ -45,7 +79,14 @@ window.addEventListener("DOMContentLoaded", () => {
     echoes: [],
     omenIndex: 0,
     voidActive: search.get("void") === "true",
+    rememberedAtCross: false,
+    crossNotedFor: "",
   };
+
+  // A forged return link finds only the approach. The room keeps its own ledger.
+  if (state.phase === "return" && !isRemembered(state.seed)) {
+    state.phase = "approach";
+  }
 
   const body = document.body;
   const room = document.querySelector(".room");
@@ -133,6 +174,10 @@ window.addEventListener("DOMContentLoaded", () => {
       { key: "phase", value: state.phase },
       { key: "drift", value: derived.drift[0] },
       { key: "palette", value: palette.name },
+      {
+        key: "memory",
+        value: isRemembered(state.seed) ? "remembered" : "unwritten",
+      },
       { key: "corridors", value: isTriad },
     ]);
 
@@ -161,7 +206,7 @@ window.addEventListener("DOMContentLoaded", () => {
     seedValue.textContent = state.seed;
     glyphValue.textContent = text.glyph;
     manifestStatus.textContent = state.phase;
-    const nextPhase = Engine.nextPhase(state.phase);
+    const nextPhase = roomNextPhase();
     phaseButton.textContent = `Advance to ${nextPhase}`;
     reseedButton.textContent = "Reseed (R)";
     captureButton.textContent = "Capture echo (C)";
@@ -404,7 +449,28 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  // The public cycle wraps cross back to approach — unless the ledger
+  // remembered this seed before it arrived at the crossing, in which case
+  // the room offers the phase it never advertises.
+  function roomNextPhase() {
+    if (state.phase === "cross" && state.rememberedAtCross) return "return";
+    return Engine.nextPhase(state.phase);
+  }
+
+  function noteCrossing() {
+    if (state.phase === "cross") {
+      if (state.crossNotedFor !== state.seed) {
+        state.rememberedAtCross = isRemembered(state.seed);
+        recordCrossing(state.seed);
+        state.crossNotedFor = state.seed;
+      }
+    } else {
+      state.crossNotedFor = "";
+    }
+  }
+
   function applyState() {
+    noteCrossing();
     body.dataset.phase = state.phase;
     if (state.voidActive) {
       body.classList.add("is-void");
@@ -474,7 +540,7 @@ window.addEventListener("DOMContentLoaded", () => {
   function cyclePhase() {
     hideSecret();
     document.body.classList.add("is-crossing");
-    state.phase = Engine.nextPhase(state.phase);
+    state.phase = roomNextPhase();
     state.omenIndex = 0;
     applyState();
     window.setTimeout(() => document.body.classList.remove("is-crossing"), 520);
@@ -699,7 +765,11 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!Number.isInteger(index) || !state.echoes[index]) return;
     hideSecret();
     state.seed = state.echoes[index].seed;
-    state.phase = Engine.parsePhase(state.echoes[index].phase);
+    let recalledPhase = Engine.parsePhase(state.echoes[index].phase, true);
+    if (recalledPhase === "return" && !isRemembered(state.seed)) {
+      recalledPhase = "approach";
+    }
+    state.phase = recalledPhase;
     state.omenIndex = 0;
     state.persistSeed = true;
     applyState();

@@ -391,6 +391,45 @@ test.describe("threshold room", () => {
 
     expect(checkAudioPalette).toBe("ok");
   });
+
+  test("the room opens a return phase to those it remembers", async ({
+    page,
+  }) => {
+    const url = `http://localhost:${listening.port}/index.html?seed=twice-crossed&phase=cross`;
+    await page.goto(url);
+    await expect(page.locator("body")).toHaveAttribute("data-phase", "cross");
+
+    // First crossing: the ledger records it, but the room offers nothing yet.
+    await page.locator("#phase-button").click();
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-phase",
+      "approach",
+    );
+
+    // Second arrival at the crossing with the same seed: the room remembers.
+    await page.goto(url);
+    await expect(page.locator("#phase-button")).toContainText("return");
+    await page.locator("#phase-button").click();
+    await expect(page.locator("body")).toHaveAttribute("data-phase", "return");
+    await expect(page.locator("#phase-chip")).toHaveText("return");
+    await expect(page.locator("#manifest-list")).toContainText("remembered");
+
+    // Advancing out of the return begins the cycle anew.
+    await page.locator("#phase-button").click();
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-phase",
+      "approach",
+    );
+  });
+
+  test("a forged return link finds only the approach", async ({ page }) => {
+    const url = `http://localhost:${listening.port}/index.html?seed=stranger-here&phase=return`;
+    await page.goto(url);
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-phase",
+      "approach",
+    );
+  });
 });
 
 test.describe("mobile thresholds", () => {

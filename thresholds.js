@@ -1,5 +1,8 @@
 (function (global) {
   const PHASES = ["approach", "listen", "cross"];
+  // Phases the room never advertises. "return" only opens where a crossing
+  // has already been recorded — the room keeps its own ledger.
+  const HIDDEN_PHASES = ["return"];
   const TAU = Math.PI * 2;
 
   const PALETTE_FAMILIES = [
@@ -29,6 +32,14 @@
         mist: "rgba(255, 179, 230, 0.16)",
         panel: "rgba(28, 11, 26, 0.78)",
       },
+      return: {
+        background: "#0a1219",
+        line: "#9fb6c4",
+        accent: "#e8d9b0",
+        glow: "#31465c",
+        mist: "rgba(159, 182, 196, 0.10)",
+        panel: "rgba(10, 16, 24, 0.78)",
+      },
     },
     {
       name: "ember",
@@ -55,6 +66,14 @@
         glow: "#693040",
         mist: "rgba(255, 158, 196, 0.14)",
         panel: "rgba(27, 10, 18, 0.78)",
+      },
+      return: {
+        background: "#141013",
+        line: "#d8c2b0",
+        accent: "#a9c0d8",
+        glow: "#3e3230",
+        mist: "rgba(216, 194, 176, 0.10)",
+        panel: "rgba(18, 14, 16, 0.78)",
       },
     },
     {
@@ -83,6 +102,14 @@
         mist: "rgba(255, 216, 247, 0.15)",
         panel: "rgba(19, 13, 31, 0.78)",
       },
+      return: {
+        background: "#0a1116",
+        line: "#a8c8bc",
+        accent: "#b0c0e0",
+        glow: "#2a4248",
+        mist: "rgba(168, 200, 188, 0.10)",
+        panel: "rgba(8, 16, 20, 0.78)",
+      },
     },
     {
       name: "ash",
@@ -109,6 +136,14 @@
         glow: "#302040",
         mist: "rgba(212, 184, 232, 0.14)",
         panel: "rgba(18, 12, 24, 0.80)",
+      },
+      return: {
+        background: "#0f0e11",
+        line: "#b0aeba",
+        accent: "#d0c090",
+        glow: "#26242c",
+        mist: "rgba(176, 174, 186, 0.09)",
+        panel: "rgba(15, 14, 18, 0.80)",
       },
     },
   ];
@@ -220,6 +255,42 @@
         "Every ending here is designed to be revisited.",
         "The room does not mark the crossing. You carry that yourself.",
         "A seed shared is a crossing shared. The ritual link holds the full state.",
+      ],
+    },
+    return: {
+      titles: [
+        "The room already knows this shape",
+        "You have stood here before",
+        "The threshold repeats itself for you",
+        "A door opens on its own memory",
+        "The field greets you by outline",
+        "Nothing here is surprised",
+        "The second crossing is a recognition",
+        "The room kept your silhouette warm",
+      ],
+      whispers: [
+        "This phase does not exist for strangers. The room built it from your last visit.",
+        "The sigil is tracing itself from memory now. Watch the lag.",
+        "You crossed here once. The room has been rehearsing your return since.",
+        "The afterimage is not behind the pattern. It is the pattern, remembering.",
+        "Familiarity is a kind of light. The walls are dimmer and warmer for it.",
+        "The room does not say welcome back. It simply stops introducing itself.",
+        "What you left here was not a trace. It was a tuning.",
+        "Every return is quieter than the crossing that earned it.",
+      ],
+      mantras: [
+        "The return only opens where a crossing has been recorded.",
+        "Advance again and the cycle begins new. The memory stays.",
+        "The ghost ring lags the sigil on purpose. Memory is never on time.",
+        "A forged return link finds only the approach. The room keeps its own ledger.",
+        "You cannot be shown a return. You can only be owed one.",
+      ],
+      secrets: [
+        "The room's ledger of crossings never leaves this machine.",
+        "A return shared is only an approach for the one who follows.",
+        "The lag between sigil and ghost is the room measuring how long you were gone.",
+        "Some phases are not on the map because they belong to you.",
+        "The fourth phase was always here. It was waiting to recognize someone.",
       ],
     },
   };
@@ -338,11 +409,13 @@
       .join("-");
   }
 
-  function parsePhase(input) {
+  function parsePhase(input, allowHidden) {
+    if (allowHidden && HIDDEN_PHASES.includes(input)) return input;
     return PHASES.includes(input) ? input : PHASES[0];
   }
 
   function nextPhase(phase) {
+    if (phase === "return") return PHASES[0];
     const index = PHASES.indexOf(parsePhase(phase));
     return PHASES[(index + 1) % PHASES.length];
   }
@@ -427,7 +500,7 @@
 
   function derivePalette(seed, phase, overrides) {
     const cleanSeed = sanitizeSeed(seed) || "threshold";
-    const activePhase = parsePhase(phase);
+    const activePhase = parsePhase(phase, true);
     const safeOverrides = overrides || {};
 
     if (safeOverrides.void) {
@@ -468,7 +541,7 @@
 
   function deriveText(seed, phase) {
     const cleanSeed = sanitizeSeed(seed) || "threshold";
-    const activePhase = parsePhase(phase);
+    const activePhase = parsePhase(phase, true);
     const library = TEXT_LIBRARY[activePhase];
     const rng = rngFrom(`${cleanSeed}:${activePhase}:text`);
 
@@ -484,7 +557,7 @@
 
   function deriveVerse(seed, phase, variant) {
     const cleanSeed = sanitizeSeed(seed) || "threshold";
-    const activePhase = parsePhase(phase);
+    const activePhase = parsePhase(phase, true);
     const safeVariant = Number.isFinite(Number(variant)) ? Number(variant) : 0;
     const rng = rngFrom(`${cleanSeed}:${activePhase}:verse:${safeVariant}`);
     const opening =
@@ -500,9 +573,10 @@
   function deriveSigilConfig(options) {
     const safeOptions = options || {};
     const cleanSeed = sanitizeSeed(safeOptions.seed) || "threshold";
-    const activePhase = parsePhase(safeOptions.phase);
+    const activePhase = parsePhase(safeOptions.phase, true);
     const reducedMotion = Boolean(safeOptions.reducedMotion);
-    const phaseIndex = PHASES.indexOf(activePhase);
+    const isReturn = activePhase === "return";
+    const phaseIndex = isReturn ? 3 : PHASES.indexOf(activePhase);
     const rng = rngFrom(`${cleanSeed}:${activePhase}:sigil`);
     const overrides = safeOptions.overrides || {};
     const palette = derivePalette(cleanSeed, activePhase, overrides);
@@ -510,7 +584,9 @@
     const baseIterations = 128 + phaseIndex * 24 + Math.floor(rng() * 36);
     const baseOrbit = 0.28 + phaseIndex * 0.04 + rng() * 0.08;
     const baseNoise = 0.22 + rng() * 0.36;
-    const baseSpeed = 0.35 + rng() * 0.32 + phaseIndex * 0.08;
+    // The return moves at a memory's pace — slower than any living phase.
+    const baseSpeed =
+      (0.35 + rng() * 0.32 + phaseIndex * 0.08) * (isReturn ? 0.55 : 1);
 
     const MODES = ["orbital", "constellation", "spiral", "void"];
     const defaultMode = MODES[hashString(cleanSeed) % (MODES.length - 1)];
@@ -609,7 +685,7 @@
     let destroyed = false;
     let state = {
       seed: sanitizeSeed(safeOptions.seed) || generateSeed(),
-      phase: parsePhase(safeOptions.phase),
+      phase: parsePhase(safeOptions.phase, true),
       reducedMotion: Boolean(safeOptions.reducedMotion),
       overrides: safeOptions.overrides || {},
     };
@@ -878,6 +954,36 @@
         context.fill();
       }
 
+      if (config.phase === "return") {
+        // The ghost ring: the sigil remembering where it just was.
+        // It lags the living pattern by a slowly breathing angle.
+        const lag = state.reducedMotion
+          ? 0.2
+          : 0.24 + Math.sin(pulse * 0.35) * 0.07;
+        const cosL = Math.cos(-lag);
+        const sinL = Math.sin(-lag);
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const gx = p.x * cosL - p.y * sinL;
+          const gy = p.x * sinL + p.y * cosL;
+
+          context.beginPath();
+          context.moveTo(gx, gy);
+          context.lineTo(p.x, p.y);
+          context.strokeStyle = toRgba(config.palette.line, 0.07);
+          context.lineWidth = 0.5;
+          context.stroke();
+
+          context.beginPath();
+          context.arc(gx, gy, p.dot.band === 0 ? 1.6 : 1.05, 0, TAU);
+          context.fillStyle =
+            p.dot.band === 0
+              ? toRgba(config.palette.accent, 0.3)
+              : toRgba(config.palette.line, 0.24);
+          context.fill();
+        }
+      }
+
       if (config.mode === "void") {
         context.beginPath();
         context.arc(0, 0, scale * 0.28, 0, TAU);
@@ -930,7 +1036,7 @@
       const incoming = nextState || {};
       state = {
         seed: sanitizeSeed(incoming.seed) || state.seed,
-        phase: parsePhase(incoming.phase || state.phase),
+        phase: parsePhase(incoming.phase || state.phase, true),
         reducedMotion:
           typeof incoming.reducedMotion === "boolean"
             ? incoming.reducedMotion
@@ -1055,8 +1161,7 @@
       {
         const _isVoid = isVoidModeActive || currentPaletteName === "void";
         const _key = _isVoid ? "void" : currentPaletteName;
-        const _cfg =
-          PALETTE_AUDIO_CONFIGS[_key] || PALETTE_AUDIO_CONFIGS.glass;
+        const _cfg = PALETTE_AUDIO_CONFIGS[_key] || PALETTE_AUDIO_CONFIGS.glass;
         feedbackGain.gain.value = _cfg.baseFeedback;
         wetGain.gain.value = _cfg.baseWet;
       }
@@ -1200,6 +1305,7 @@
       if (phase === "approach") volume = 0.06;
       if (phase === "listen") volume = 0.09;
       if (phase === "cross") volume = 0.12;
+      if (phase === "return") volume = 0.07;
       gainNode.gain.setTargetAtTime(volume, ctx.currentTime, 0.4);
     }
 
@@ -1355,6 +1461,7 @@
 
   global.ThresholdsEngine = {
     PHASES,
+    HIDDEN_PHASES,
     sanitizeSeed,
     generateSeed,
     parsePhase,

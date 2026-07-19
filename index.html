@@ -668,6 +668,24 @@
         --shadow: rgba(20, 6, 16, 0.58);
       }
 
+      /* The phase the room never advertises. Everything doubles, slightly. */
+      [data-phase="return"] {
+        --shadow: rgba(9, 10, 16, 0.6);
+      }
+
+      [data-phase="return"] .grain {
+        opacity: 0.22;
+      }
+
+      [data-phase="return"] h1 {
+        text-shadow: 0.045em 0.06em 0 rgba(255, 255, 255, 0.07);
+      }
+
+      [data-phase="return"] #phase-chip {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
       @keyframes driftUp {
         from {
           opacity: 0;
