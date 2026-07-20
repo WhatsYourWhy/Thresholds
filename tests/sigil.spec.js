@@ -431,6 +431,65 @@ test.describe("threshold room", () => {
       "approach",
     );
   });
+
+  test("an earned return replays the pointer path from the prior crossing", async ({
+    page,
+  }) => {
+    const seed = "hand-in-the-field";
+    const approachUrl = `http://localhost:${listening.port}/index.html?seed=${seed}&phase=approach`;
+    await page.goto(approachUrl);
+
+    const canvas = page.locator("#room-canvas");
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    const oldPath = [
+      [0.18, 0.72],
+      [0.28, 0.42],
+      [0.46, 0.26],
+      [0.66, 0.38],
+      [0.78, 0.64],
+      [0.58, 0.78],
+    ];
+    for (const [x, y] of oldPath) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+    }
+
+    const gathered = await page.evaluate(
+      () => window.__thresholdRoomTest.getState().gesturePoints,
+    );
+    expect(gathered).toBeGreaterThanOrEqual(oldPath.length - 1);
+
+    await page.locator("#phase-button").click();
+    await page.locator("#phase-button").click();
+    await expect(page.locator("body")).toHaveAttribute("data-phase", "cross");
+
+    const stored = await page.evaluate((activeSeed) => {
+      const ledger = JSON.parse(
+        localStorage.getItem("threshold-afterimages-v1") || "[]",
+      );
+      return ledger.find((entry) => entry.seed === activeSeed);
+    }, seed);
+    expect(stored.points.length).toBeGreaterThanOrEqual(oldPath.length - 1);
+    expect(page.url()).not.toContain("afterimage");
+
+    // The first crossing writes the path. The second crossing earns its replay.
+    await page.locator("#phase-button").click();
+    await page.goto(
+      `http://localhost:${listening.port}/index.html?seed=${seed}&phase=cross`,
+    );
+    await expect(page.locator("#phase-button")).toContainText("return");
+    await page.locator("#phase-button").click();
+
+    await expect(page.locator("body")).toHaveAttribute("data-phase", "return");
+    await expect(page.locator("#manifest-list")).toContainText("replaying");
+    await expect(page.locator("#room-canvas-desc")).toContainText(
+      "replaying the path",
+    );
+    const replayed = await page.evaluate(
+      () => window.__thresholdRoomTest.getState().afterimagePoints,
+    );
+    expect(replayed).toBe(stored.points.length);
+  });
 });
 
 test.describe("mobile thresholds", () => {

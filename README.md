@@ -67,7 +67,9 @@ All shortcuts are active when no input field is focused.
 
 approach → listen → cross is the cycle the room admits to. But the room keeps a private ledger of every seed that reaches the crossing, held only on your machine. Arrive at the crossing a second time with a seed the ledger remembers, and the room opens a phase it does not advertise — slower, paler, and doubled, the sigil trailed by a ghost of where it just was.
 
-A return link handed to a stranger finds only the approach. The room keeps its own ledger.
+Move across the sigil before that first crossing and the room keeps more than the seed: it gathers a sparse afterimage of the path your pointer or touch took through the field. On an earned return, a pale fragment travels that old gesture behind the living sigil. Reduced-motion visitors receive the complete path as a still trace.
+
+The crossing ledger and afterimages stay in local browser storage. They are bounded, contain only normalized points, and are never placed in the ritual link. A return link handed to a stranger finds only the approach.
 
 ## The Resonance System
 

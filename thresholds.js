@@ -270,9 +270,9 @@
       ],
       whispers: [
         "This phase does not exist for strangers. The room built it from your last visit.",
-        "The sigil is tracing itself from memory now. Watch the lag.",
+        "The sigil is following the path your hand left in the field. Watch the pale fragment travel.",
         "You crossed here once. The room has been rehearsing your return since.",
-        "The afterimage is not behind the pattern. It is the pattern, remembering.",
+        "The afterimage is not decoration. It is your last gesture, normalized into light.",
         "Familiarity is a kind of light. The walls are dimmer and warmer for it.",
         "The room does not say welcome back. It simply stops introducing itself.",
         "What you left here was not a trace. It was a tuning.",
@@ -288,7 +288,7 @@
       secrets: [
         "The room's ledger of crossings never leaves this machine.",
         "A return shared is only an approach for the one who follows.",
-        "The lag between sigil and ghost is the room measuring how long you were gone.",
+        "The pale wake follows coordinates kept only on this machine.",
         "Some phases are not on the map because they belong to you.",
         "The fourth phase was always here. It was waiting to recognize someone.",
       ],
@@ -669,11 +669,13 @@
         resize: function () {},
         setPointer: function () {},
         clearPointer: function () {},
+        setMemoryPath: function () {},
         setState: function () {},
         getState: function () {
           return {
             seed: sanitizeSeed(safeOptions.seed) || "threshold",
             phase: parsePhase(safeOptions.phase),
+            memoryPathLength: 0,
           };
         },
         destroy: function () {},
@@ -698,7 +700,27 @@
       x: 0.5,
       y: 0.5,
     };
+    let memoryPath = normalizeMemoryPath(safeOptions.memoryPath);
+    let memoryPathStartedAt = 0;
     let spec = buildSpec();
+
+    function normalizeMemoryPath(nextPath) {
+      if (!Array.isArray(nextPath)) return [];
+      return nextPath
+        .filter(
+          (point) =>
+            point &&
+            typeof point.x === "number" &&
+            Number.isFinite(point.x) &&
+            typeof point.y === "number" &&
+            Number.isFinite(point.y),
+        )
+        .map((point) => ({
+          x: Math.min(1, Math.max(0, point.x)),
+          y: Math.min(1, Math.max(0, point.y)),
+        }))
+        .slice(-64);
+    }
 
     function buildSpec() {
       const config = deriveSigilConfig(state);
@@ -779,6 +801,71 @@
       context.fillRect(0, 0, width, height);
     }
 
+    function drawMemoryPath(width, height, config, timestamp) {
+      if (config.phase !== "return" || memoryPath.length < 2) return;
+
+      const points = memoryPath.map((point) => ({
+        x: point.x * width,
+        y: point.y * height,
+      }));
+      const drawCurve = (path) => {
+        if (path.length < 2) return;
+        context.beginPath();
+        context.moveTo(path[0].x, path[0].y);
+        for (let index = 1; index < path.length - 1; index += 1) {
+          const point = path[index];
+          const next = path[index + 1];
+          context.quadraticCurveTo(
+            point.x,
+            point.y,
+            (point.x + next.x) / 2,
+            (point.y + next.y) / 2,
+          );
+        }
+        const last = path[path.length - 1];
+        context.lineTo(last.x, last.y);
+      };
+
+      context.save();
+      context.globalCompositeOperation = "lighter";
+      context.lineCap = "round";
+      context.lineJoin = "round";
+
+      // The whole gesture remains barely present, like a crease in the field.
+      drawCurve(points);
+      context.strokeStyle = toRgba(config.palette.line, 0.1);
+      context.lineWidth = 1;
+      context.stroke();
+
+      // A brighter fragment travels the old route. Reduced-motion visitors get
+      // the complete afterimage without the replay.
+      if (!memoryPathStartedAt) memoryPathStartedAt = timestamp;
+      const progress = state.reducedMotion
+        ? 1
+        : ((timestamp - memoryPathStartedAt) * 0.000075) % 1;
+      const headIndex = Math.max(
+        1,
+        Math.min(points.length - 1, Math.floor(progress * points.length)),
+      );
+      const tailIndex = state.reducedMotion
+        ? 0
+        : Math.max(0, headIndex - Math.ceil(points.length * 0.28));
+      const wake = points.slice(tailIndex, headIndex + 1);
+      drawCurve(wake);
+      context.shadowColor = config.palette.accent;
+      context.shadowBlur = state.reducedMotion ? 5 : 9;
+      context.strokeStyle = toRgba(config.palette.accent, 0.34);
+      context.lineWidth = 1.35;
+      context.stroke();
+
+      const head = points[headIndex];
+      context.beginPath();
+      context.arc(head.x, head.y, state.reducedMotion ? 2.2 : 2.8, 0, TAU);
+      context.fillStyle = toRgba(config.palette.accent, 0.56);
+      context.fill();
+      context.restore();
+    }
+
     function drawFrame(timestamp) {
       if (destroyed) return;
       resize();
@@ -809,6 +896,7 @@
       pointerEase.y += (pointer.y - pointerEase.y) * 0.08;
 
       drawBackground(width, height, config);
+      drawMemoryPath(width, height, config, timestamp);
 
       context.save();
       context.translate(width / 2, height / 2);
@@ -1032,6 +1120,11 @@
       pointer.y = 0.5;
     }
 
+    function setMemoryPath(nextPath) {
+      memoryPath = normalizeMemoryPath(nextPath);
+      memoryPathStartedAt = 0;
+    }
+
     function setState(nextState) {
       const incoming = nextState || {};
       state = {
@@ -1053,6 +1146,7 @@
         reducedMotion: state.reducedMotion,
         overrides: state.overrides,
         config: spec.config,
+        memoryPathLength: memoryPath.length,
       };
     }
 
@@ -1072,6 +1166,7 @@
       resize,
       setPointer,
       clearPointer,
+      setMemoryPath,
       setState,
       getState,
       destroy,

@@ -33,6 +33,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // It never leaves this machine. The return phase only opens for seeds
   // the ledger remembers.
   const CROSSINGS_KEY = "threshold-crossings-v1";
+  const AFTERIMAGES_KEY = "threshold-afterimages-v1";
 
   function readCrossings() {
     try {
@@ -63,6 +64,91 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function readAfterimages() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(AFTERIMAGES_KEY) || "[]");
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(
+          (entry) =>
+            entry &&
+            typeof entry.seed === "string" &&
+            Array.isArray(entry.points),
+        )
+        .map((entry) => ({
+          seed: Engine.sanitizeSeed(entry.seed),
+          writtenAt: typeof entry.writtenAt === "string" ? entry.writtenAt : "",
+          points: entry.points
+            .filter(
+              (point) =>
+                Array.isArray(point) &&
+                typeof point[0] === "number" &&
+                Number.isFinite(point[0]) &&
+                typeof point[1] === "number" &&
+                Number.isFinite(point[1]),
+            )
+            .map((point) => ({
+              x: Math.min(1, Math.max(0, point[0])),
+              y: Math.min(1, Math.max(0, point[1])),
+            }))
+            .slice(-64),
+        }))
+        .filter((entry) => entry.seed && entry.points.length >= 2)
+        .slice(0, 32);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function readAfterimage(seed) {
+    const remembered = readAfterimages().find((entry) => entry.seed === seed);
+    return remembered ? remembered.points : [];
+  }
+
+  function writeAfterimage(seed, points) {
+    if (!Array.isArray(points) || points.length < 3) return false;
+    const cleanSeed = Engine.sanitizeSeed(seed);
+    if (!cleanSeed) return false;
+
+    const compactPoints = points
+      .filter(
+        (point) =>
+          point &&
+          typeof point.x === "number" &&
+          Number.isFinite(point.x) &&
+          typeof point.y === "number" &&
+          Number.isFinite(point.y),
+      )
+      .map((point) => [
+        Math.round(Math.min(1, Math.max(0, point.x)) * 1000) / 1000,
+        Math.round(Math.min(1, Math.max(0, point.y)) * 1000) / 1000,
+      ])
+      .slice(-64);
+    if (compactPoints.length < 3) return false;
+
+    try {
+      const next = [
+        {
+          seed: cleanSeed,
+          writtenAt: new Date().toISOString(),
+          points: compactPoints,
+        },
+        ...readAfterimages()
+          .filter((entry) => entry.seed !== cleanSeed)
+          .map((entry) => ({
+            seed: entry.seed,
+            writtenAt: entry.writtenAt,
+            points: entry.points.map((point) => [point.x, point.y]),
+          })),
+      ].slice(0, 32);
+      localStorage.setItem(AFTERIMAGES_KEY, JSON.stringify(next));
+      return true;
+    } catch (e) {
+      // Gesture memory is optional; the sigil can still return without it.
+      return false;
+    }
+  }
+
   const search = new URLSearchParams(window.location.search);
   const reduceMotion =
     window.matchMedia &&
@@ -81,11 +167,15 @@ window.addEventListener("DOMContentLoaded", () => {
     voidActive: search.get("void") === "true",
     rememberedAtCross: false,
     crossNotedFor: "",
+    gesturePath: [],
+    returnPath: [],
   };
 
   // A forged return link finds only the approach. The room keeps its own ledger.
   if (state.phase === "return" && !isRemembered(state.seed)) {
     state.phase = "approach";
+  } else if (state.phase === "return") {
+    state.returnPath = readAfterimage(state.seed);
   }
 
   const body = document.body;
@@ -109,6 +199,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const captureButton = document.getElementById("capture-button");
   const verseButton = document.getElementById("verse-button");
   const canvasPrompt = document.getElementById("canvas-prompt");
+  const canvasDescription = document.getElementById("room-canvas-desc");
   const secretPanel = document.getElementById("secret-panel");
   const secretCopy = document.getElementById("secret-copy");
   const secretMeta = document.getElementById("secret-meta");
@@ -180,12 +271,26 @@ window.addEventListener("DOMContentLoaded", () => {
         : isRemembered(state.seed)
           ? "remembered"
           : "unwritten";
+    const heldAfterimage = readAfterimage(state.seed);
+    const activeAfterimage =
+      state.phase === "return" ? state.returnPath : heldAfterimage;
+    const afterimageValue =
+      state.phase === "return"
+        ? activeAfterimage.length >= 2
+          ? `replaying · ${activeAfterimage.length} marks`
+          : "remembered without shape"
+        : activeAfterimage.length >= 2
+          ? `held · ${activeAfterimage.length} marks`
+          : state.gesturePath.length >= 3
+            ? `gathering · ${state.gesturePath.length} marks`
+            : "unwritten";
     const rows = state.manifestEntries.concat([
       { key: "seed", value: state.seed },
       { key: "phase", value: state.phase },
       { key: "drift", value: derived.drift[0] },
       { key: "palette", value: palette.name },
       { key: "memory", value: memoryValue },
+      { key: "afterimage", value: afterimageValue },
       { key: "corridors", value: isTriad },
     ]);
 
@@ -224,6 +329,12 @@ window.addEventListener("DOMContentLoaded", () => {
       : "Show manifest (M)";
     syncAudioUI();
     canvasPrompt.textContent = `Touch the field :: advance to ${nextPhase}`;
+    if (canvasDescription) {
+      canvasDescription.textContent =
+        state.phase === "return" && state.returnPath.length >= 2
+          ? "A seeded threshold sigil replaying the path your pointer traced before the room remembered you."
+          : "A seeded threshold sigil that bends toward the pointer and shifts with each phase.";
+    }
 
     driftGrid.innerHTML = text.drift
       .map(
@@ -469,6 +580,10 @@ window.addEventListener("DOMContentLoaded", () => {
     if (state.phase === "cross") {
       if (state.crossNotedFor !== state.seed) {
         state.rememberedAtCross = isRemembered(state.seed);
+        state.returnPath = state.rememberedAtCross
+          ? readAfterimage(state.seed)
+          : [];
+        writeAfterimage(state.seed, state.gesturePath);
         recordCrossing(state.seed);
         state.crossNotedFor = state.seed;
       }
@@ -496,6 +611,7 @@ window.addEventListener("DOMContentLoaded", () => {
       reducedMotion: reduceMotion,
       overrides: overrides,
     });
+    renderer.setMemoryPath(state.phase === "return" ? state.returnPath : []);
     manifestPanel.dataset.open = String(state.manifestOpen);
     syncUrl();
     // Always pre-warm audio pitch so it's ready when the user enables resonance
@@ -548,7 +664,15 @@ window.addEventListener("DOMContentLoaded", () => {
   function cyclePhase() {
     hideSecret();
     document.body.classList.add("is-crossing");
-    state.phase = roomNextPhase();
+    const leavingPhase = state.phase;
+    const nextPhase = roomNextPhase();
+    if (leavingPhase === "cross") {
+      writeAfterimage(state.seed, state.gesturePath);
+    }
+    state.phase = nextPhase;
+    if (nextPhase === "approach" || nextPhase === "return") {
+      state.gesturePath = [];
+    }
     state.omenIndex = 0;
     applyState();
     window.setTimeout(() => document.body.classList.remove("is-crossing"), 520);
@@ -590,6 +714,8 @@ window.addEventListener("DOMContentLoaded", () => {
       phase: state.phase,
       manifestOpen: state.manifestOpen,
       secretVisible: state.secretVisible,
+      gesturePoints: state.gesturePath.length,
+      afterimagePoints: renderer.getState().memoryPathLength,
     }),
   };
 
@@ -604,6 +730,34 @@ window.addEventListener("DOMContentLoaded", () => {
   function clearHoldTimer() {
     window.clearTimeout(holdTimer);
     holdTimer = 0;
+  }
+
+  function beginNewGesture() {
+    state.gesturePath = [];
+    state.returnPath = [];
+    renderer.setMemoryPath([]);
+  }
+
+  function gatherGesturePoint(x, y) {
+    if (state.phase === "return") return;
+    if (![x, y].every((value) => Number.isFinite(value))) return;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+
+    const point = { x, y };
+    const previous = state.gesturePath[state.gesturePath.length - 1];
+    if (
+      previous &&
+      Math.hypot(point.x - previous.x, point.y - previous.y) < 0.018
+    ) {
+      return;
+    }
+
+    if (state.gesturePath.length >= 64) {
+      state.gesturePath = state.gesturePath.filter(
+        (_point, index) => index % 2 === 0,
+      );
+    }
+    state.gesturePath.push(point);
   }
 
   async function loadArtifacts() {
@@ -634,6 +788,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const rect = canvas.getBoundingClientRect();
     const px = (event.clientX - rect.left) / rect.width;
     const py = (event.clientY - rect.top) / rect.height;
+    gatherGesturePoint(px, py);
     renderer.setPointer({
       x: px,
       y: py,
@@ -681,6 +836,7 @@ window.addEventListener("DOMContentLoaded", () => {
     hideSecret();
     state.seed = Engine.generateSeed();
     state.omenIndex = 0;
+    beginNewGesture();
     applyState();
     resetIdleTimer();
     focusShortcutLayer();
@@ -780,6 +936,10 @@ window.addEventListener("DOMContentLoaded", () => {
     state.phase = recalledPhase;
     state.omenIndex = 0;
     state.persistSeed = true;
+    beginNewGesture();
+    if (recalledPhase === "return") {
+      state.returnPath = readAfterimage(state.seed);
+    }
     applyState();
     focusShortcutLayer();
     resetIdleTimer();
@@ -809,6 +969,7 @@ window.addEventListener("DOMContentLoaded", () => {
       hideSecret();
       state.seed = Engine.generateSeed();
       state.omenIndex = 0;
+      beginNewGesture();
       applyState();
       resetIdleTimer();
       return;
