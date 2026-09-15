@@ -150,7 +150,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   const search = new URLSearchParams(window.location.search);
-  const reduceMotion =
+  let reduceMotion =
     window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -225,6 +225,13 @@ window.addEventListener("DOMContentLoaded", () => {
     reducedMotion: reduceMotion,
     audioSource: audio,
   });
+  const heldField = window.createHeldField({
+    canvas, renderer, audio,
+    onMotionChange(reduced, held) {
+      reduceMotion = reduced;
+      motionValue.textContent = reduced ? "reduced" : held ? "held" : "full";
+    },
+  });
 
   let idleTimer = 0;
   let holdTimer = 0;
@@ -243,6 +250,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   function syncAudioUI() {
+    heldField.sync();
     if (!audioButton) return;
     const active = audio && audio.isActive();
     audioButton.textContent = active
@@ -1027,18 +1035,5 @@ window.addEventListener("DOMContentLoaded", () => {
   renderEchoes();
   loadArtifacts();
   resetIdleTimer();
-  function updateAudioGlow() {
-    if (audio && audio.isActive()) {
-      const metrics = audio.getMetrics();
-      const pulse = 1.0 + metrics.lfoPhase * 0.12;
-      const envelope = 1.0 + (metrics.filterEnvelope - 0.5) * 0.08;
-      body.style.setProperty("--audio-bloom-glow", `${pulse * envelope}`);
-    } else {
-      body.style.setProperty("--audio-bloom-glow", "1.0");
-    }
-    requestAnimationFrame(updateAudioGlow);
-  }
-  requestAnimationFrame(updateAudioGlow);
-
   focusShortcutLayer();
 });

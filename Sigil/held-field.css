@@ -1,0 +1,60 @@
+/* A quiet ledge below the field: stillness is a first-class way to visit. */
+.held-field {
+  position: relative;
+  z-index: 1;
+  margin-top: 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  font-family: "Cascadia Code", Consolas, monospace;
+}
+
+.held-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.held-field button {
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--bg);
+  color: var(--line);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.held-field button[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--line);
+}
+
+.held-field button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.held-field button:disabled {
+  cursor: default;
+}
+
+.held-field p {
+  margin: 0.75rem 0 0;
+  max-width: 52ch;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: var(--paper, #f4ecdf);
+}
+
+body[data-motion="held"] *,
+body[data-motion="held"] *::before,
+body[data-motion="held"] *::after,
+body[data-motion="reduced"] *,
+body[data-motion="reduced"] *::before,
+body[data-motion="reduced"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

@@ -670,6 +670,7 @@
         setPointer: function () {},
         clearPointer: function () {},
         setMemoryPath: function () {},
+        setPaused: function () {},
         setState: function () {},
         getState: function () {
           return {
@@ -683,8 +684,12 @@
     }
 
     let dpr = Math.max(1, global.devicePixelRatio || 1);
-    let frameHandle = 0;
+    let frameHandle = null;
     let destroyed = false;
+    let paused = false;
+    let elapsed = 0;
+    let previousTimestamp = null;
+    let frameCount = 0;
     let state = {
       seed: sanitizeSeed(safeOptions.seed) || generateSeed(),
       phase: parsePhase(safeOptions.phase, true),
@@ -701,7 +706,7 @@
       y: 0.5,
     };
     let memoryPath = normalizeMemoryPath(safeOptions.memoryPath);
-    let memoryPathStartedAt = 0;
+    let memoryPathStartedAt = null;
     let spec = buildSpec();
 
     function normalizeMemoryPath(nextPath) {
@@ -754,7 +759,9 @@
     }
 
     function resize() {
-      dpr = Math.max(1, global.devicePixelRatio || 1);
+      if (destroyed) return;
+      // Bound the backing store on very dense mobile displays.
+      dpr = Math.min(2, Math.max(1, global.devicePixelRatio || 1));
       const bounds = canvas.getBoundingClientRect();
       const width = Math.max(1, Math.round(bounds.width * dpr));
       const height = Math.max(1, Math.round(bounds.height * dpr));
@@ -763,6 +770,51 @@
         canvas.height = height;
       }
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      invalidate();
+    }
+
+    function isHidden() {
+      return Boolean(global.document && global.document.hidden);
+    }
+
+    function isAnimating() {
+      return !paused && !state.reducedMotion && !isHidden();
+    }
+
+    function invalidate() {
+      if (destroyed || isHidden() || frameHandle !== null) return;
+      frameHandle = global.requestAnimationFrame(tick);
+    }
+
+    function cancelFrame() {
+      if (frameHandle !== null) global.cancelAnimationFrame(frameHandle);
+      frameHandle = null;
+      previousTimestamp = null;
+    }
+
+    function tick(timestamp) {
+      frameHandle = null;
+      if (destroyed || isHidden()) return;
+      if (isAnimating() && previousTimestamp !== null) {
+        // A sleeping tab resumes where it left off, without a time jump.
+        elapsed += Math.min(64, Math.max(0, timestamp - previousTimestamp));
+      }
+      previousTimestamp = isAnimating() ? timestamp : null;
+      drawFrame(state.reducedMotion ? 0 : elapsed);
+      frameCount += 1;
+      if (isAnimating()) invalidate();
+    }
+
+    function onVisibilityChange() {
+      cancelFrame();
+      if (!isHidden()) invalidate();
+    }
+
+    function setPaused(next) {
+      paused = Boolean(next);
+      cancelFrame();
+      // Holding preserves the exact painted frame, including its pointer bend.
+      if (!paused) invalidate();
     }
 
     function clearSurface() {
@@ -839,7 +891,7 @@
 
       // A brighter fragment travels the old route. Reduced-motion visitors get
       // the complete afterimage without the replay.
-      if (!memoryPathStartedAt) memoryPathStartedAt = timestamp;
+      if (memoryPathStartedAt === null) memoryPathStartedAt = timestamp;
       const progress = state.reducedMotion
         ? 1
         : ((timestamp - memoryPathStartedAt) * 0.000075) % 1;
@@ -868,7 +920,6 @@
 
     function drawFrame(timestamp) {
       if (destroyed) return;
-      resize();
       clearSurface();
 
       const width = canvas.width / dpr;
@@ -878,7 +929,7 @@
       // Audio-visual coupling: read live synth metrics and breathe them into the frame
       let audioSpeedMod = 1.0;
       let audioNoiseMod = 1.0;
-      if (audioSource && typeof audioSource.getMetrics === "function") {
+      if (isAnimating() && audioSource && typeof audioSource.getMetrics === "function") {
         const metrics = audioSource.getMetrics();
         // LFO phase oscillates -1..1 at ~0.18Hz; map to a gentle speed breath ±6%
         audioSpeedMod = 1.0 + metrics.lfoPhase * 0.06;
@@ -892,8 +943,11 @@
         Math.min(width, height) * (state.reducedMotion ? 0.31 : 0.36);
       const pointerAttract = pointer.active ? 0.12 : 0.05;
 
-      pointerEase.x += (pointer.x - pointerEase.x) * 0.08;
-      pointerEase.y += (pointer.y - pointerEase.y) * 0.08;
+      if (!paused) {
+        const ease = state.reducedMotion ? 1 : 0.08;
+        pointerEase.x += (pointer.x - pointerEase.x) * ease;
+        pointerEase.y += (pointer.y - pointerEase.y) * ease;
+      }
 
       drawBackground(width, height, config);
       drawMemoryPath(width, height, config, timestamp);
@@ -1100,12 +1154,12 @@
 
       context.restore();
 
-      frameHandle = global.requestAnimationFrame(drawFrame);
     }
 
     function setPointer(next) {
-      if (!next || typeof next.x !== "number" || typeof next.y !== "number") {
-        pointer.active = false;
+      if (paused || state.reducedMotion) return;
+      if (!next || !Number.isFinite(next.x) || !Number.isFinite(next.y)) {
+        clearPointer();
         return;
       }
 
@@ -1115,6 +1169,7 @@
     }
 
     function clearPointer() {
+      if (paused || state.reducedMotion) return;
       pointer.active = false;
       pointer.x = 0.5;
       pointer.y = 0.5;
@@ -1122,7 +1177,8 @@
 
     function setMemoryPath(nextPath) {
       memoryPath = normalizeMemoryPath(nextPath);
-      memoryPathStartedAt = 0;
+      memoryPathStartedAt = null;
+      invalidate();
     }
 
     function setState(nextState) {
@@ -1137,6 +1193,12 @@
         overrides: incoming.overrides || state.overrides,
       };
       spec = buildSpec();
+      if (state.reducedMotion) {
+        pointer = { x: 0.5, y: 0.5, active: false };
+        pointerEase = { x: 0.5, y: 0.5 };
+      }
+      previousTimestamp = null;
+      invalidate();
     }
 
     function getState() {
@@ -1147,26 +1209,35 @@
         overrides: state.overrides,
         config: spec.config,
         memoryPathLength: memoryPath.length,
+        paused,
+        frameCount,
+        elapsed,
+        framePending: frameHandle !== null,
       };
     }
 
     function destroy() {
       destroyed = true;
-      if (frameHandle) {
-        global.cancelAnimationFrame(frameHandle);
-      }
+      cancelFrame();
+      if (resizeObserver) resizeObserver.disconnect();
       global.removeEventListener("resize", resize);
+      if (global.document) global.document.removeEventListener("visibilitychange", onVisibilityChange);
     }
 
+    const resizeObserver = typeof global.ResizeObserver === "function"
+      ? new global.ResizeObserver(resize)
+      : null;
     resize();
-    frameHandle = global.requestAnimationFrame(drawFrame);
+    if (resizeObserver) resizeObserver.observe(canvas);
     global.addEventListener("resize", resize);
+    if (global.document) global.document.addEventListener("visibilitychange", onVisibilityChange);
 
     return {
       resize,
       setPointer,
       clearPointer,
       setMemoryPath,
+      setPaused,
       setState,
       getState,
       destroy,
@@ -1491,6 +1562,7 @@
     const neutralGlow = "1.0";
     let frameHandle = null;
     let glowApplied = false;
+    let suspended = false;
 
     function applyGlow(value) {
       if (!glowTarget || !glowTarget.style) return;
@@ -1510,7 +1582,7 @@
     }
 
     function update() {
-      if (!audio || !audio.isActive()) {
+      if (suspended || !audio || !audio.isActive()) {
         frameHandle = null;
         resetGlow();
         return;
@@ -1524,7 +1596,7 @@
     }
 
     function start() {
-      if (frameHandle !== null || !audio || !audio.isActive()) return;
+      if (suspended || frameHandle !== null || !audio || !audio.isActive()) return;
       queueFrame();
     }
 
@@ -1551,6 +1623,11 @@
       start,
       stop,
       sync,
+      setSuspended(value) {
+        suspended = Boolean(value);
+        if (suspended) stop();
+        else sync();
+      },
     };
   }
 

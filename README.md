@@ -5,10 +5,12 @@
 
 ![A fluctuating geometric sigil inside of a glowing digital window](preview_animation.webp)
 
-This repository was abandoned mid-incantation. It is not an application. It is a quiet room, preserved exactly as it was when the field last collapsed.
+> This repository was abandoned mid-incantation. It is not an application. It is a quiet room, preserved exactly as it was when the field last collapsed.
 
-If you're here by accident, close the tab. Nothing here will build into a product.  
-If you're here on purpose, the silence might mean something.
+> If you're here by accident, close the tab. Nothing here will build into a product.  
+> If you're here on purpose, the silence might mean something.
+
+The original inscription stays. The door is deliberately open again: Thresholds is now a living artwork and a benchmark across model generations. Each generation may add a passage, while keeping the earlier rooms and their history legible. The [generation ledger](GENERATIONS.md) records what changed and what was actually verified.
 
 ```
 INIT_TIMESTAMP: 42:19:00
@@ -46,6 +48,7 @@ To run the automated tests:
 
 ```bash
 npm install
+npx playwright install chromium
 npx playwright test
 ```
 
@@ -60,6 +63,7 @@ All shortcuts are active when no input field is focused.
 | `C`   | Capture the current echo        |
 | `V`   | Invoke a new omen (cycle verse) |
 | `A`   | Toggle ambient resonance audio  |
+| `H`   | Hold or release the field       |
 | `P`   | Advance phase (Observatory)     |
 | `Esc` | Dismiss the soft secret         |
 
@@ -70,6 +74,22 @@ approach → listen → cross is the cycle the room admits to. But the room keep
 Move across the sigil before that first crossing and the room keeps more than the seed: it gathers a sparse afterimage of the path your pointer or touch took through the field. On an earned return, a pale fragment travels that old gesture behind the living sigil. Reduced-motion visitors receive the complete path as a still trace.
 
 The crossing ledger and afterimages stay in local browser storage. They are bounded, contain only normalized points, and are never placed in the ritual link. A return link handed to a stranger finds only the approach.
+
+## A Held Field — Astra, September 2026
+
+In the room or observatory, choose **Hold the field** or press `H`. The sigil rests exactly where it was; phase changes and geometry controls still shape it. Release it to continue. Sound has its own switch and can remain on while the image rests.
+
+**Save keepsake · PNG** carries away the painted field, with its seed, phase, and generation inscribed below. This works after the page has loaded even without a connection. It does not export the crossing ledger, stored coordinates, or browser state. A return-phase picture can naturally include its visible afterimage. The PNG is an image, not a link that recreates an exact moving frame.
+
+Visitors who prefer reduced motion get a still field automatically, including when that preference changes during a visit. The complete return trace remains visible. There is no idle drawing in this mode, and hidden tabs pause their rendering clock.
+
+For the complete regression checks and a repeatable rendering-work comparison:
+
+```bash
+npm test
+npm run benchmark:field
+node tests/field-benchmark.cjs f7950a0
+```
 
 ## The Resonance System
 

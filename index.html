@@ -805,6 +805,8 @@
       }
     </style>
     <script src="thresholds.js" defer></script>
+    <script src="Sigil/held-field.js" defer></script>
+    <link rel="stylesheet" href="Sigil/held-field.css" />
     <!-- Google tag (gtag.js) -->
     <script
       async
@@ -878,6 +880,13 @@
             </button>
           </div>
           <div class="drift" id="drift-grid" aria-live="polite"></div>
+          <section class="held-field" aria-label="Keep the field">
+            <div class="held-field-actions">
+              <button id="hold-field-button" type="button" aria-pressed="false">Hold the field (H)</button>
+              <button id="save-field-button" type="button">Save keepsake · PNG</button>
+            </div>
+            <p id="held-field-status" role="status">Let a moving moment become an object. Hold it here, or carry away an image.</p>
+          </section>
           <section class="echo-shelf" aria-labelledby="echo-shelf-title">
             <div class="echo-head">
               <h2 id="echo-shelf-title">Echo Shelf</h2>

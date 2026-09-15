@@ -68,6 +68,104 @@ test.describe("threshold room", () => {
     await new Promise((resolve) => listening.server.close(resolve));
   });
 
+  for (const chamber of ["index.html", "Sigil/threshold.html"]) {
+    const field = chamber === "index.html" ? "#room-canvas" : "#sigil";
+
+    test(`${chamber}: a held field stays pixel-still and releases`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const schedule = window.requestAnimationFrame;
+        window.fieldFrames = 0;
+        window.requestAnimationFrame = (callback) => schedule.call(window, (time) => {
+          window.fieldFrames += 1;
+          callback(time);
+        });
+      });
+      await page.goto(`http://localhost:${listening.port}/${chamber}?seed=held-lantern`);
+      await page.locator("#hold-field-button").click();
+      await expect(page.locator("body")).toHaveAttribute("data-motion", "held");
+      await expect(page.locator("#hold-field-button")).toHaveAttribute("aria-pressed", "true");
+      const before = await page.locator(field).evaluate((canvas) => canvas.toDataURL());
+      const frames = await page.evaluate(() => window.fieldFrames);
+      await page.mouse.move(500, 400);
+      await page.waitForTimeout(250);
+      expect(await page.locator(field).evaluate((canvas) => canvas.toDataURL())).toBe(before);
+      expect(await page.evaluate(() => window.fieldFrames)).toBe(frames);
+      await page.keyboard.press("h");
+      await expect(page.locator("body")).toHaveAttribute("data-motion", "full");
+      await expect.poll(() => page.locator(field).evaluate((canvas) => canvas.toDataURL())).not.toBe(before);
+    });
+
+    test(`${chamber}: motion preference changes live, still scenes redraw on edits`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`http://localhost:${listening.port}/${chamber}?seed=still-lantern`);
+      await expect(page.locator("#hold-field-button")).toBeDisabled();
+      const before = await page.locator(field).evaluate((canvas) => canvas.toDataURL());
+      await page.waitForTimeout(200);
+      expect(await page.locator(field).evaluate((canvas) => canvas.toDataURL())).toBe(before);
+      await page.reload();
+      await expect.poll(() => page.locator(field).evaluate((canvas) => canvas.toDataURL())).toBe(before);
+      await page.locator("#phase-button").click();
+      await expect.poll(() => page.locator(field).evaluate((canvas) => canvas.toDataURL())).not.toBe(before);
+      const edited = await page.locator(field).evaluate((canvas) => canvas.toDataURL());
+      await page.waitForTimeout(200);
+      expect(await page.locator(field).evaluate((canvas) => canvas.toDataURL())).toBe(edited);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await expect(page.locator("#hold-field-button")).toBeEnabled();
+      await expect(page.locator("body")).toHaveAttribute("data-motion", "full");
+      await expect.poll(() => page.locator(field).evaluate((canvas) => canvas.toDataURL())).not.toBe(edited);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(page.locator("body")).toHaveAttribute("data-motion", "reduced");
+    });
+
+    test(`${chamber}: a keepsake downloads as a real PNG without network access`, async ({ page }) => {
+      await page.goto(`http://localhost:${listening.port}/${chamber}?seed=kept-lantern&phase=listen`);
+      await page.locator("#hold-field-button").click();
+      await page.context().setOffline(true);
+      const downloadReady = page.waitForEvent("download");
+      await page.locator("#save-field-button").click();
+      const download = await downloadReady;
+      expect(download.suggestedFilename()).toBe("thresholds-kept-lantern-listen.png");
+      const bytes = fs.readFileSync(await download.path());
+      expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(bytes.readUInt32BE(16)).toBeGreaterThanOrEqual(640);
+      expect(bytes.readUInt32BE(20)).toBeGreaterThan(112);
+      expect(bytes.length).toBeGreaterThan(10000);
+      await expect(page.locator("#held-field-status")).toContainText("ready as a PNG");
+      await expect(page.locator("#save-field-button")).toBeEnabled();
+      await expect(page.locator("body")).toHaveAttribute("data-motion", "held");
+    });
+  }
+
+  test("a failed keepsake can be retried without leaving the field", async ({ page }) => {
+    await page.goto(`http://localhost:${listening.port}/index.html?seed=retry-lantern`);
+    await page.evaluate(() => {
+      window.originalToBlob = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback) { callback(null); };
+    });
+    await page.locator("#save-field-button").click();
+    await expect(page.locator("#held-field-status")).toContainText("could not be saved");
+    await expect(page.locator("#save-field-button")).toBeEnabled();
+    await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.originalToBlob; });
+    const downloadReady = page.waitForEvent("download");
+    await page.locator("#save-field-button").click();
+    await downloadReady;
+    await expect(page.locator("#held-field-status")).toContainText("ready as a PNG");
+  });
+
+  test("observatory controls keep native keyboard behavior while the field is held", async ({ page }) => {
+    await page.goto(`http://localhost:${listening.port}/Sigil/threshold.html?seed=keyboard-lantern`);
+    await page.locator("#hold-field-button").click();
+    const selector = page.locator("#select-mode");
+    await selector.focus();
+    await page.keyboard.press("h");
+    await page.keyboard.press("r");
+    await expect(page).toHaveURL(/seed=keyboard-lantern/);
+    await expect(page.locator("body")).toHaveAttribute("data-motion", "held");
+    await selector.selectOption("spiral");
+    await expect(page).toHaveURL(/mode=spiral/);
+    await expect(page.locator("body")).toHaveAttribute("data-motion", "held");
+  });
+
   test("renders the room and keyboard shortcuts stay active", async ({
     page,
   }) => {
@@ -508,6 +606,25 @@ test.describe("mobile thresholds", () => {
   test.afterAll(async () => {
     await new Promise((resolve) => listening.server.close(resolve));
   });
+
+  for (const chamber of ["index.html", "Sigil/threshold.html"]) {
+    test(`${chamber}: keepsake controls work by touch without horizontal overflow`, async ({ page }) => {
+      await page.goto(`http://localhost:${listening.port}/${chamber}?seed=touch-keepsake`);
+      await page.locator("#hold-field-button").tap();
+      await expect(page.locator("body")).toHaveAttribute("data-motion", "held");
+      const downloadReady = page.waitForEvent("download");
+      await page.locator("#save-field-button").tap();
+      const download = await downloadReady;
+      expect(download.suggestedFilename()).toBe("thresholds-touch-keepsake-approach.png");
+      const geometry = await page.evaluate(() => ({
+        viewport: window.innerWidth,
+        page: document.documentElement.scrollWidth,
+      }));
+      expect(geometry.page).toBeLessThanOrEqual(geometry.viewport);
+      const box = await page.locator("#hold-field-button").boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    });
+  }
 
   test("room controls remain visible on mobile", async ({ page }) => {
     await page.goto(

@@ -557,6 +557,8 @@
       }
     </style>
     <script src="../thresholds.js" defer></script>
+    <script src="held-field.js" defer></script>
+    <link rel="stylesheet" href="held-field.css" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -657,6 +659,13 @@
             </div>
           </div>
         </details>
+        <section class="held-field" aria-label="Keep the field">
+          <div class="held-field-actions">
+            <button id="hold-field-button" type="button" aria-pressed="false">Hold the field (H)</button>
+            <button id="save-field-button" type="button">Save keepsake · PNG</button>
+          </div>
+          <p id="held-field-status" role="status">Shape a moment, then hold it here or carry away an image.</p>
+        </section>
         <dl class="manifest-list" id="manifest-list"></dl>
       </aside>
       <section class="viewport">
@@ -701,7 +710,7 @@
         }
 
         const search = new URLSearchParams(window.location.search);
-        const reduceMotion =
+        let reduceMotion =
           window.matchMedia &&
           window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -772,10 +781,6 @@
         const roomLink = document.getElementById("room-link");
         const memoryLink = document.getElementById("memory-link");
         const audio = Engine.createResonanceCircuit();
-        const audioGlow = Engine.createAudioGlowController(
-          audio,
-          document.body,
-        );
 
         const renderer = Engine.createSigilRenderer({
           canvas,
@@ -784,6 +789,10 @@
           reducedMotion: reduceMotion,
           overrides: state.overrides,
           audioSource: audio,
+        });
+        const heldField = window.createHeldField({
+          canvas, renderer, audio,
+          onMotionChange(reduced) { reduceMotion = reduced; },
         });
 
         function updateTheme() {
@@ -905,6 +914,7 @@
         }
 
         function syncAudioUI() {
+          heldField.sync();
           if (!audioButton) return;
           const active = audio && audio.isActive();
           audioButton.textContent = active
@@ -1161,6 +1171,7 @@
             event.altKey
           )
             return;
+          if (event.target.closest("input, textarea, select, [contenteditable]")) return;
           const key =
             typeof event.key === "string" ? event.key.toLowerCase() : "";
           if (key === "r") {
@@ -1191,22 +1202,6 @@
               : "Show manifest (M)";
           }
         });
-
-        function updateAudioGlow() {
-          if (audio && audio.isActive()) {
-            const metrics = audio.getMetrics();
-            const pulse = 1.0 + metrics.lfoPhase * 0.12;
-            const envelope = 1.0 + (metrics.filterEnvelope - 0.5) * 0.08;
-            document.body.style.setProperty(
-              "--audio-bloom-glow",
-              `${pulse * envelope}`,
-            );
-          } else {
-            document.body.style.setProperty("--audio-bloom-glow", "1.0");
-          }
-          requestAnimationFrame(updateAudioGlow);
-        }
-        requestAnimationFrame(updateAudioGlow);
 
         const slidersSection = document.querySelector(".sliders-section");
         if (slidersSection) {
