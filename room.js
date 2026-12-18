@@ -216,7 +216,6 @@ window.addEventListener("DOMContentLoaded", () => {
   const ECHO_STORAGE_KEY = "threshold-room-echoes-v1";
 
   body.dataset.motion = reduceMotion ? "reduced" : "full";
-  motionValue.textContent = reduceMotion ? "reduced" : "full";
 
   const renderer = Engine.createSigilRenderer({
     canvas,
@@ -224,6 +223,34 @@ window.addEventListener("DOMContentLoaded", () => {
     phase: state.phase,
     reducedMotion: reduceMotion,
     audioSource: audio,
+    dial: true,
+    paused: reduceMotion,
+  });
+
+  const holdFrame = document.getElementById("hold-frame");
+  const saveFrame = document.getElementById("save-frame");
+  let held = reduceMotion;
+
+  function syncFrameControls() {
+    holdFrame.dataset.held = String(held);
+    holdFrame.textContent = held ? "Resume" : "Pause";
+    motionValue.textContent = held ? "still" : reduceMotion ? "reduced" : "full";
+  }
+
+  syncFrameControls();
+  holdFrame.addEventListener("click", () => {
+    held = !held;
+    renderer.setPaused(held);
+    syncFrameControls();
+    resetIdleTimer();
+  });
+
+  saveFrame.addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.download = `threshold-${state.seed}-${state.phase}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    resetIdleTimer();
   });
 
   let idleTimer = 0;
@@ -328,7 +355,7 @@ window.addEventListener("DOMContentLoaded", () => {
       ? "Hide manifest (M)"
       : "Show manifest (M)";
     syncAudioUI();
-    canvasPrompt.textContent = `Touch the field :: advance to ${nextPhase}`;
+    canvasPrompt.textContent = `Advance to ${nextPhase}`;
     if (canvasDescription) {
       canvasDescription.textContent =
         state.phase === "return" && state.returnPath.length >= 2
@@ -605,13 +632,13 @@ window.addEventListener("DOMContentLoaded", () => {
     renderManifest();
     updateNavigation();
     const overrides = state.voidActive ? { void: true, mode: "void" } : {};
+    renderer.setMemoryPath(state.phase === "return" ? state.returnPath : []);
     renderer.setState({
       seed: state.seed,
       phase: state.phase,
       reducedMotion: reduceMotion,
       overrides: overrides,
     });
-    renderer.setMemoryPath(state.phase === "return" ? state.returnPath : []);
     manifestPanel.dataset.open = String(state.manifestOpen);
     syncUrl();
     // Always pre-warm audio pitch so it's ready when the user enables resonance

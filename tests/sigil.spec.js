@@ -272,6 +272,33 @@ test.describe("threshold room", () => {
     );
   });
 
+  test("a held sigil downloads exactly as seen and resumes", async ({ page }) => {
+    await page.goto(
+      `http://localhost:${listening.port}/index.html?seed=moon&phase=approach`,
+    );
+    const hold = page.locator("#hold-frame");
+    const frame = () => page.locator("#room-canvas").evaluate((canvas) =>
+      canvas.toDataURL().split(",")[1],
+    );
+    await hold.click();
+    await expect(hold).toHaveText("Resume");
+    const still = await frame();
+    const pending = page.waitForEvent("download");
+    await page.locator("#save-frame").click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe("threshold-moon-approach.png");
+    expect(fs.readFileSync(await download.path(), "base64") === still).toBe(true);
+    expect((await frame()) === still).toBe(true);
+
+    await page.locator("#canvas-prompt").click();
+    await expect(page.locator("body")).toHaveAttribute("data-phase", "listen");
+    const next = await frame();
+    expect(next !== still).toBe(true);
+    await expect(hold).toHaveText("Resume");
+    await hold.click();
+    await expect.poll(async () => (await frame()) !== next).toBe(true);
+  });
+
   test("reduced-motion mode still renders a coherent room", async ({
     page,
   }) => {
@@ -280,6 +307,7 @@ test.describe("threshold room", () => {
       `http://localhost:${listening.port}/index.html?seed=slow-lantern`,
     );
 
+    await expect(page.locator("#hold-frame")).toHaveText("Resume");
     await expect(page.locator("body")).toHaveAttribute(
       "data-motion",
       "reduced",

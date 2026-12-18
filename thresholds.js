@@ -667,6 +667,7 @@
     if (!canvas || !context) {
       return {
         resize: function () {},
+        setPaused: function () {},
         setPointer: function () {},
         clearPointer: function () {},
         setMemoryPath: function () {},
@@ -684,6 +685,9 @@
 
     let dpr = Math.max(1, global.devicePixelRatio || 1);
     let frameHandle = 0;
+    let paused = Boolean(safeOptions.paused);
+    let lastTime = null;
+    let elapsed = 0;
     let destroyed = false;
     let state = {
       seed: sanitizeSeed(safeOptions.seed) || generateSeed(),
@@ -747,8 +751,13 @@
         });
       }
 
+      const sky = rngFrom(config.seed + ":sky");
+      const stars = safeOptions.dial
+        ? Array.from({ length: 240 }, () => [sky() - 0.5, sky() - 0.5, sky()])
+        : [];
       return {
         config,
+        stars,
         dots,
       };
     }
@@ -866,7 +875,68 @@
       context.restore();
     }
 
-    function drawFrame(timestamp) {
+    // A seed keeps its sky as the room changes phase.
+    function drawDial(size, palette, time) {
+      context.save();
+      context.scale(size, size);
+      context.fillStyle = palette.line;
+      for (const [x, y, light] of spec.stars) {
+        const radius = 0.0009 + light ** 5 * 0.0025;
+        context.globalAlpha = 0.2 + light * 0.65;
+        context.fillRect(x, y, radius, radius);
+      }
+      context.strokeStyle = palette.line;
+      context.lineWidth = 0.75 / size;
+      context.globalAlpha = 0.32;
+      for (const radius of [0.308, 0.397, 0.436]) {
+        context.beginPath();
+        context.arc(0, 0, radius, 0, TAU);
+        context.stroke();
+      }
+      context.beginPath();
+      for (let i = 0; i < 120; i++) {
+        context.moveTo(0, -0.425);
+        context.lineTo(0, i % 10 === 0 ? -0.386 : i % 5 === 0 ? -0.405 : -0.416);
+        context.rotate(TAU / 120);
+      }
+      context.globalAlpha = 0.7;
+      context.stroke();
+      context.rotate(time / 24000);
+      context.fillStyle = palette.accent;
+      context.globalAlpha = 1;
+      for (let i = 0; i < 4; i++) {
+        context.beginPath();
+        context.moveTo(0, -0.462);
+        context.lineTo(0.009, -0.436);
+        context.lineTo(0, -0.41);
+        context.lineTo(-0.009, -0.436);
+        context.fill();
+        context.rotate(TAU / 4);
+      }
+      for (const [angle, speed, weight] of spec.stars.slice(0, 7)) {
+        context.beginPath();
+        context.arc(0.308 * Math.cos(angle * TAU + speed * time / 4000),
+          0.308 * Math.sin(angle * TAU + speed * time / 4000),
+          0.004 + weight * 0.006, 0, TAU);
+        context.fill();
+      }
+      context.restore();
+    }
+
+    function setPaused(value) {
+      if (paused === value || destroyed) return;
+      paused = value;
+      lastTime = null;
+      if (paused) global.cancelAnimationFrame(frameHandle);
+      else frameHandle = global.requestAnimationFrame(drawFrame);
+    }
+
+    function drawFrame(now) {
+      if (!paused) {
+        if (lastTime !== null) elapsed += now - lastTime;
+        lastTime = now;
+      }
+      const timestamp = elapsed;
       if (destroyed) return;
       resize();
       clearSurface();
@@ -892,14 +962,17 @@
         Math.min(width, height) * (state.reducedMotion ? 0.31 : 0.36);
       const pointerAttract = pointer.active ? 0.12 : 0.05;
 
-      pointerEase.x += (pointer.x - pointerEase.x) * 0.08;
-      pointerEase.y += (pointer.y - pointerEase.y) * 0.08;
+      if (!paused) {
+        pointerEase.x += (pointer.x - pointerEase.x) * 0.08;
+        pointerEase.y += (pointer.y - pointerEase.y) * 0.08;
+      }
 
       drawBackground(width, height, config);
       drawMemoryPath(width, height, config, timestamp);
 
       context.save();
       context.translate(width / 2, height / 2);
+      if (safeOptions.dial) drawDial(Math.min(width, height), config.palette, timestamp);
 
       const rotation = state.reducedMotion
         ? Math.sin(pulse * 0.2) * 0.02
@@ -1100,7 +1173,7 @@
 
       context.restore();
 
-      frameHandle = global.requestAnimationFrame(drawFrame);
+      if (!paused) frameHandle = global.requestAnimationFrame(drawFrame);
     }
 
     function setPointer(next) {
@@ -1137,6 +1210,7 @@
         overrides: incoming.overrides || state.overrides,
       };
       spec = buildSpec();
+      if (paused) drawFrame(performance.now());
     }
 
     function getState() {
@@ -1150,20 +1224,25 @@
       };
     }
 
+    function onResize() {
+      if (paused) drawFrame(performance.now());
+      else resize();
+    }
+
     function destroy() {
       destroyed = true;
       if (frameHandle) {
         global.cancelAnimationFrame(frameHandle);
       }
-      global.removeEventListener("resize", resize);
+      global.removeEventListener("resize", onResize);
     }
 
-    resize();
-    frameHandle = global.requestAnimationFrame(drawFrame);
-    global.addEventListener("resize", resize);
+    drawFrame(performance.now());
+    global.addEventListener("resize", onResize);
 
     return {
       resize,
+      setPaused,
       setPointer,
       clearPointer,
       setMemoryPath,

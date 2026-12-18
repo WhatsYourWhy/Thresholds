@@ -30,6 +30,10 @@ The room has three distinct spaces, each seeded from the same ritual engine:
 - **`Sigil/threshold.html`** — The observatory. The same sigil, seen from further away. Sliders and color pickers let you sculpt the field directly; changes persist in the URL.
 - **`forgotten.html`** — The memory chamber. Holds an encoded coordinate. The key arrives in daylight once you ask for it.
 
+### Holding a moment
+
+Each seed has its own sky. Open [the night dial](index.html?seed=night), choose **Pause**, then **Save PNG** to keep the exact frame. Advance the phase while paused to see the same stars around a different sigil. With reduced motion enabled, the dial waits for **Resume**.
+
 ## The Local Ritual
 
 A lightweight server is required to bridge the local context:
