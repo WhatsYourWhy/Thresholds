@@ -414,6 +414,8 @@
         }
 
         function syncAudioUI() {
+          // The glow loop runs only while the resonance is on.
+          audioGlow.sync();
           if (!audioButton) return;
           const active = audio && audio.isActive();
           audioButton.textContent = active
@@ -520,22 +522,6 @@
           }
           syncAudioUI();
         });
-
-        function updateAudioGlow() {
-          if (audio && audio.isActive()) {
-            const metrics = audio.getMetrics();
-            const pulse = 1.0 + metrics.lfoPhase * 0.12;
-            const envelope = 1.0 + (metrics.filterEnvelope - 0.5) * 0.08;
-            document.body.style.setProperty(
-              "--audio-bloom-glow",
-              `${pulse * envelope}`,
-            );
-          } else {
-            document.body.style.setProperty("--audio-bloom-glow", "1.0");
-          }
-          requestAnimationFrame(updateAudioGlow);
-        }
-        requestAnimationFrame(updateAudioGlow);
 
         if (audio) {
           if (typeof audio.setVoidMode === "function") {

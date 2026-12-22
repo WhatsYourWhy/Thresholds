@@ -5,6 +5,8 @@ const testRoot = path.resolve(__dirname, "tests");
 
 module.exports = defineConfig({
   testDir: testRoot,
+  // Node checks (*.test.cjs) run separately under `node --test`.
+  testMatch: "**/*.spec.js",
   reporter: "list",
   outputDir: path.join(testRoot, "artifacts"),
   use: {
