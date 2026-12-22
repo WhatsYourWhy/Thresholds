@@ -85,6 +85,56 @@ The ambient audio layer (`createResonanceCircuit`) uses a dual-oscillator Web Au
 - `forgotten.key` — A static base64-encoded coordinate. Readable in the memory chamber.
 - `init.log` — The first record of the field collapsing.
 
+## The Developer Map
+
+Beneath the ritual, Thresholds is a static site: plain HTML, CSS, and JavaScript, with no bundler, framework, or server. Every chamber loads the same engine directly, so the contracts below are the source of truth.
+
+| Path                   | What it holds                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thresholds.js`        | The shared engine, exposed as `window.ThresholdsEngine`: seed and phase rules, deterministic palettes and text, the canvas renderer, and the Web Audio resonance circuit. |
+| `room.js`              | The controller for `index.html`: URL state, keyboard shortcuts, the echo shelf, the crossing ledger and afterimages, the celestial dial, pause, and PNG capture.          |
+| `Sigil/threshold.html` | The observatory, with its controller inline: geometry and color controls, mode selection, and URL sync.                                                                   |
+| `forgotten.html`       | The memory chamber, with its controller inline: decodes `forgotten.key` and keeps the return link's state.                                                                |
+| `tests/sigil.spec.js`  | The Playwright suite: room flows, echoes, the observatory, the memory chamber, reduced motion, mobile layouts, the return phase, and held-frame PNG downloads.            |
+
+### The engine's surface
+
+`window.ThresholdsEngine` stays small on purpose, because every page loads it:
+
+- **State:** `PHASES`, `HIDDEN_PHASES`, `sanitizeSeed`, `generateSeed`, `parsePhase`, `nextPhase`, `parseColor`, `parseNumber`.
+- **Deterministic content:** `derivePalette`, `deriveText`, `deriveVerse`, `deriveSigilConfig`. The same seed and phase always produce the same words and the same sigil.
+- **Artifacts:** `parseManifest` reads the `key: value` lines of `threshold.yaml`; `decodeBase64` decodes `forgotten.key` in the browser.
+- **Runtime:** `createSigilRenderer`, `createResonanceCircuit`, `createAudioGlowController`.
+
+Behavior that more than one chamber needs belongs in the engine. DOM wiring belongs to the page that owns the markup.
+
+### State contracts
+
+- **Phases:** `approach`, `listen` and `cross` are public. `return` lives in `HIDDEN_PHASES`. Only the room accepts it, and only for a seed already in the crossing ledger; anything else falls back to `approach`. From `return`, the next phase is `approach`.
+- **Seeds:** lowercased; characters outside letters, digits, `-` and `_` become hyphens; runs of hyphens collapse; leading and trailing hyphens are trimmed; the result is cut to 36 characters. A page with no valid seed generates one in the browser.
+
+| Query parameter                | Read by            | Rule                                                                                         |
+| ------------------------------ | ------------------ | -------------------------------------------------------------------------------------------- |
+| `seed`                         | all three chambers | passed through `sanitizeSeed`; kept in the room's URL only when the visitor arrived with one |
+| `phase`                        | all three chambers | a public phase; `return` is honored only in the room, as above                               |
+| `void=true`                    | all three chambers | the void palette; in the observatory it also selects void mode                               |
+| `mode`                         | observatory        | `orbital`, `constellation`, `spiral` or `void`                                               |
+| `background`, `line`, `accent` | observatory        | hex colors, through `parseColor`                                                             |
+| `iterations`                   | observatory        | clamped to 24 through 720                                                                    |
+| `orbitRadius`, `noise`         | observatory        | clamped to 0 through 1                                                                       |
+| `speed`                        | observatory        | clamped to 0 through 3                                                                       |
+
+### What stays on the visitor's machine
+
+All of it lives in `localStorage` and never enters a link:
+
+| Key                             | Holds                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `threshold-visited-chambers-v1` | which chambers have been entered; all three unlock the void resonance   |
+| `threshold-crossings-v1`        | the crossing ledger: the last 64 seeds to reach `cross`                 |
+| `threshold-afterimages-v1`      | up to 32 gesture paths of 64 normalized points each, for earned returns |
+| `threshold-room-echoes-v1`      | the room's echo shelf                                                   |
+
 ## Contributions
 
 See `CONTRIBUTING.md` if you intend to alter the resonance of this place. But remember: the room rewards patience more than force.
