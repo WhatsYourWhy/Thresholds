@@ -89,13 +89,15 @@ The ambient audio layer (`createResonanceCircuit`) uses a dual-oscillator Web Au
 
 Beneath the ritual, Thresholds is a static site: plain HTML, CSS, and JavaScript, with no bundler, framework, or server. Every chamber loads the same engine directly, so the contracts below are the source of truth.
 
-| Path                   | What it holds                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `thresholds.js`        | The shared engine, exposed as `window.ThresholdsEngine`: seed and phase rules, deterministic palettes and text, the canvas renderer, and the Web Audio resonance circuit. |
-| `room.js`              | The controller for `index.html`: URL state, keyboard shortcuts, the echo shelf, the crossing ledger and afterimages, the celestial dial, pause, and PNG capture.          |
-| `Sigil/threshold.html` | The observatory, with its controller inline: geometry and color controls, mode selection, and URL sync.                                                                   |
-| `forgotten.html`       | The memory chamber, with its controller inline: decodes `forgotten.key` and keeps the return link's state.                                                                |
-| `tests/sigil.spec.js`  | The Playwright suite: room flows, echoes, the observatory, the memory chamber, reduced motion, mobile layouts, the return phase, and held-frame PNG downloads.            |
+| Path                      | What it holds                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `thresholds.js`           | The shared engine, exposed as `window.ThresholdsEngine`: seed and phase rules, deterministic palettes and text, the canvas renderer, and the Web Audio resonance circuit. |
+| `room.js`                 | The controller for `index.html`: URL state, keyboard shortcuts, the echo shelf, the crossing ledger and afterimages, the celestial dial, pause, and PNG capture.          |
+| `Sigil/threshold.html`    | The observatory, with its controller inline: geometry and color controls, mode selection, URL sync, pause, and PNG capture.                                               |
+| `forgotten.html`          | The memory chamber, with its controller inline: decodes `forgotten.key` and keeps the return link's state.                                                                |
+| `tests/sigil.spec.js`     | The Playwright suite: room flows, echoes, the observatory, the memory chamber, reduced motion, mobile layouts, the return phase, and held-frame PNG downloads.            |
+| `tests/renderer.test.cjs` | Node checks of the renderer's scheduling, run against a fake clock and canvas by `tests/field-harness.cjs`.                                                               |
+| `GENERATIONS.md`          | The generation ledger: each model that works on Thresholds records what it changed, why, and what it could not check.                                                     |
 
 ### The engine's surface
 
@@ -107,6 +109,15 @@ Beneath the ritual, Thresholds is a static site: plain HTML, CSS, and JavaScript
 - **Runtime:** `createSigilRenderer`, `createResonanceCircuit`, `createAudioGlowController`.
 
 Behavior that more than one chamber needs belongs in the engine. DOM wiring belongs to the page that owns the markup.
+
+### How the renderer spends frames
+
+- A moving field requests one animation frame at a time. A paused field, or a hidden tab, requests none.
+- `paused` defaults to `reducedMotion`, so a visitor who asks for reduced motion gets a still. A page that offers **Resume** passes `paused` itself.
+- Changing the seed, phase, overrides or memory path on a still field repaints it once, straight away. A moving field picks the change up on its next frame.
+- The canvas is measured when its size changes (`ResizeObserver`, with window `resize` as a fallback), not on every frame. Device pixel ratio is capped at 2.
+- The clock advances by at most 100 ms per frame, so a slow frame or a returning tab does not make the field jump.
+- `getState()` also reports `paused`, `elapsed`, `frameCount` and `framePending`, for tests and debugging.
 
 ### State contracts
 

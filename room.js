@@ -212,6 +212,7 @@ window.addEventListener("DOMContentLoaded", () => {
   const copyLinkButton = document.getElementById("copy-link-button");
   const audioButton = document.getElementById("audio-button");
   const audio = Engine.createResonanceCircuit();
+  const audioGlow = Engine.createAudioGlowController(audio, body);
 
   const ECHO_STORAGE_KEY = "threshold-room-echoes-v1";
 
@@ -270,6 +271,8 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   function syncAudioUI() {
+    // The glow loop runs only while the resonance is on.
+    audioGlow.sync();
     if (!audioButton) return;
     const active = audio && audio.isActive();
     audioButton.textContent = active
@@ -1054,18 +1057,5 @@ window.addEventListener("DOMContentLoaded", () => {
   renderEchoes();
   loadArtifacts();
   resetIdleTimer();
-  function updateAudioGlow() {
-    if (audio && audio.isActive()) {
-      const metrics = audio.getMetrics();
-      const pulse = 1.0 + metrics.lfoPhase * 0.12;
-      const envelope = 1.0 + (metrics.filterEnvelope - 0.5) * 0.08;
-      body.style.setProperty("--audio-bloom-glow", `${pulse * envelope}`);
-    } else {
-      body.style.setProperty("--audio-bloom-glow", "1.0");
-    }
-    requestAnimationFrame(updateAudioGlow);
-  }
-  requestAnimationFrame(updateAudioGlow);
-
   focusShortcutLayer();
 });

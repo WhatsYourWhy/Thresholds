@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "hush": "node -e \"console.log('Whisper check complete: sigil skeletons hold.')\"",
-    "test": "playwright test"
+    "test": "node --test tests/renderer.test.cjs && playwright test",
+    "test:renderer": "node --test tests/renderer.test.cjs",
+    "benchmark:field": "node tests/field-benchmark.cjs"
   },
   "keywords": [],
   "author": "",

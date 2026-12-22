@@ -315,6 +315,69 @@ test.describe("threshold room", () => {
     await expect(page.locator("[data-testid='room-canvas']")).toBeVisible();
   });
 
+  test("a held observatory downloads exactly as seen and resumes", async ({
+    page,
+  }) => {
+    await page.goto(
+      `http://localhost:${listening.port}/Sigil/threshold.html?seed=moon&phase=approach`,
+    );
+    const hold = page.locator("#hold-frame");
+    const frame = () =>
+      page
+        .locator("[data-testid='sigil-canvas']")
+        .evaluate((canvas) => canvas.toDataURL().split(",")[1]);
+    await expect(hold).toHaveText("Pause");
+    await hold.click();
+    await expect(hold).toHaveText("Resume");
+    const still = await frame();
+    const pending = page.waitForEvent("download");
+    await page.locator("#save-frame").click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe("threshold-moon-approach.png");
+    expect(fs.readFileSync(await download.path(), "base64") === still).toBe(
+      true,
+    );
+    await page.waitForTimeout(200);
+    expect((await frame()) === still).toBe(true);
+
+    await page.locator("#phase-button").click();
+    await expect(page).toHaveURL(/phase=listen/);
+    const next = await frame();
+    expect(next !== still).toBe(true);
+    await hold.click();
+    await expect(hold).toHaveText("Pause");
+    await expect.poll(async () => (await frame()) !== next).toBe(true);
+  });
+
+  test("reduced motion opens the observatory as a still", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(
+      `http://localhost:${listening.port}/Sigil/threshold.html?seed=slow-lantern`,
+    );
+    await expect(page.locator("#hold-frame")).toHaveText("Resume");
+    const canvas = page.locator("[data-testid='sigil-canvas']");
+    const first = await canvas.evaluate((node) => node.toDataURL());
+    await page.waitForTimeout(300);
+    expect((await canvas.evaluate((node) => node.toDataURL())) === first).toBe(
+      true,
+    );
+  });
+
+  test("observatory shortcuts ignore keys typed into a form control", async ({
+    page,
+  }) => {
+    await page.goto(
+      `http://localhost:${listening.port}/Sigil/threshold.html?seed=moon&phase=approach`,
+    );
+    await page.locator("#select-mode").focus();
+    await page.keyboard.press("p");
+    await page.waitForTimeout(100);
+    await expect(page).toHaveURL(/phase=approach/);
+    await page.locator("#phase-button").focus();
+    await page.keyboard.press("p");
+    await expect(page).toHaveURL(/phase=listen/);
+  });
+
   test("observatory supports mode selection and url synchronization", async ({
     page,
   }) => {

@@ -683,11 +683,22 @@
       };
     }
 
-    let dpr = Math.max(1, global.devicePixelRatio || 1);
-    let frameHandle = 0;
-    let paused = Boolean(safeOptions.paused);
+    // Painting and scheduling are kept apart. A frame is requested only while
+    // the field is moving, or once when something about it changes; a held or
+    // reduced-motion field is a still that costs nothing between changes.
+    const MAX_DPR = 2;
+    const MAX_STEP_MS = 100;
+    let dpr = 1;
+    let frameHandle = null;
+    let needsMeasure = true;
+    // Reduced motion starts as a still unless the page says otherwise.
+    let paused =
+      typeof safeOptions.paused === "boolean"
+        ? safeOptions.paused
+        : Boolean(safeOptions.reducedMotion);
     let lastTime = null;
     let elapsed = 0;
+    let frameCount = 0;
     let destroyed = false;
     let state = {
       seed: sanitizeSeed(safeOptions.seed) || generateSeed(),
@@ -705,7 +716,7 @@
       y: 0.5,
     };
     let memoryPath = normalizeMemoryPath(safeOptions.memoryPath);
-    let memoryPathStartedAt = 0;
+    let memoryPathStartedAt = null;
     let spec = buildSpec();
 
     function normalizeMemoryPath(nextPath) {
@@ -762,8 +773,11 @@
       };
     }
 
-    function resize() {
-      dpr = Math.max(1, global.devicePixelRatio || 1);
+    // Reads layout once per size change, never once per frame. Density is
+    // capped so very dense phone screens do not get a huge backing store.
+    function measure() {
+      needsMeasure = false;
+      dpr = Math.min(MAX_DPR, Math.max(1, global.devicePixelRatio || 1));
       const bounds = canvas.getBoundingClientRect();
       const width = Math.max(1, Math.round(bounds.width * dpr));
       const height = Math.max(1, Math.round(bounds.height * dpr));
@@ -772,6 +786,61 @@
         canvas.height = height;
       }
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function isHidden() {
+      return Boolean(global.document && global.document.hidden);
+    }
+
+    function isMoving() {
+      return !paused && !destroyed && !isHidden();
+    }
+
+    function requestFrame() {
+      if (destroyed || isHidden() || frameHandle !== null) return;
+      frameHandle = global.requestAnimationFrame(tick);
+    }
+
+    function cancelFrame() {
+      if (frameHandle !== null) global.cancelAnimationFrame(frameHandle);
+      frameHandle = null;
+      lastTime = null;
+    }
+
+    function tick(now) {
+      frameHandle = null;
+      if (destroyed || isHidden()) return;
+      if (isMoving()) {
+        // A long gap (a slow frame or a tab coming back) moves the clock by at
+        // most one short step, so the field resumes where it was.
+        if (lastTime !== null) {
+          elapsed += Math.min(MAX_STEP_MS, Math.max(0, now - lastTime));
+        }
+        lastTime = now;
+      } else {
+        lastTime = null;
+      }
+      drawFrame();
+      if (isMoving()) requestFrame();
+    }
+
+    // Something about a still field changed: paint it now. A moving field
+    // already has its next frame queued and will pick the change up there.
+    function refresh() {
+      if (destroyed || isHidden()) return;
+      if (isMoving()) requestFrame();
+      else drawFrame();
+    }
+
+    function resize() {
+      if (destroyed) return;
+      needsMeasure = true;
+      refresh();
+    }
+
+    function onVisibilityChange() {
+      cancelFrame();
+      if (!isHidden()) refresh();
     }
 
     function clearSurface() {
@@ -848,7 +917,7 @@
 
       // A brighter fragment travels the old route. Reduced-motion visitors get
       // the complete afterimage without the replay.
-      if (!memoryPathStartedAt) memoryPathStartedAt = timestamp;
+      if (memoryPathStartedAt === null) memoryPathStartedAt = timestamp;
       const progress = state.reducedMotion
         ? 1
         : ((timestamp - memoryPathStartedAt) * 0.000075) % 1;
@@ -924,22 +993,21 @@
     }
 
     function setPaused(value) {
-      if (paused === value || destroyed) return;
-      paused = value;
-      lastTime = null;
-      if (paused) global.cancelAnimationFrame(frameHandle);
-      else frameHandle = global.requestAnimationFrame(drawFrame);
+      const next = Boolean(value);
+      if (paused === next || destroyed) return;
+      paused = next;
+      // Holding keeps the exact painted frame; releasing picks up the clock
+      // where it stopped.
+      cancelFrame();
+      if (!paused) requestFrame();
     }
 
-    function drawFrame(now) {
-      if (!paused) {
-        if (lastTime !== null) elapsed += now - lastTime;
-        lastTime = now;
-      }
-      const timestamp = elapsed;
+    function drawFrame() {
       if (destroyed) return;
-      resize();
+      const timestamp = elapsed;
+      if (needsMeasure) measure();
       clearSurface();
+      frameCount += 1;
 
       const width = canvas.width / dpr;
       const height = canvas.height / dpr;
@@ -948,7 +1016,12 @@
       // Audio-visual coupling: read live synth metrics and breathe them into the frame
       let audioSpeedMod = 1.0;
       let audioNoiseMod = 1.0;
-      if (audioSource && typeof audioSource.getMetrics === "function") {
+      // A still field ignores the live synth, so a repaint matches what was held.
+      if (
+        isMoving() &&
+        audioSource &&
+        typeof audioSource.getMetrics === "function"
+      ) {
         const metrics = audioSource.getMetrics();
         // LFO phase oscillates -1..1 at ~0.18Hz; map to a gentle speed breath ±6%
         audioSpeedMod = 1.0 + metrics.lfoPhase * 0.06;
@@ -1172,8 +1245,6 @@
       }
 
       context.restore();
-
-      if (!paused) frameHandle = global.requestAnimationFrame(drawFrame);
     }
 
     function setPointer(next) {
@@ -1195,7 +1266,8 @@
 
     function setMemoryPath(nextPath) {
       memoryPath = normalizeMemoryPath(nextPath);
-      memoryPathStartedAt = 0;
+      memoryPathStartedAt = null;
+      refresh();
     }
 
     function setState(nextState) {
@@ -1210,7 +1282,7 @@
         overrides: incoming.overrides || state.overrides,
       };
       spec = buildSpec();
-      if (paused) drawFrame(performance.now());
+      refresh();
     }
 
     function getState() {
@@ -1221,24 +1293,43 @@
         overrides: state.overrides,
         config: spec.config,
         memoryPathLength: memoryPath.length,
+        paused,
+        elapsed,
+        frameCount,
+        framePending: frameHandle !== null,
       };
     }
 
-    function onResize() {
-      if (paused) drawFrame(performance.now());
-      else resize();
-    }
-
     function destroy() {
+      if (destroyed) return;
       destroyed = true;
-      if (frameHandle) {
-        global.cancelAnimationFrame(frameHandle);
+      cancelFrame();
+      if (resizeObserver) resizeObserver.disconnect();
+      global.removeEventListener("resize", resize);
+      if (global.document && global.document.removeEventListener) {
+        global.document.removeEventListener(
+          "visibilitychange",
+          onVisibilityChange,
+        );
       }
-      global.removeEventListener("resize", onResize);
     }
 
-    drawFrame(performance.now());
-    global.addEventListener("resize", onResize);
+    // Element size changes (panels opening, the mobile layout) arrive through
+    // ResizeObserver; window resize also covers zoom and density changes.
+    const resizeObserver =
+      typeof global.ResizeObserver === "function"
+        ? new global.ResizeObserver(resize)
+        : null;
+    if (resizeObserver) resizeObserver.observe(canvas);
+    global.addEventListener("resize", resize);
+    if (global.document && global.document.addEventListener) {
+      global.document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    // The first frame is painted at once, so a page never opens on a blank field.
+    if (!isHidden()) {
+      drawFrame();
+      if (isMoving()) requestFrame();
+    }
 
     return {
       resize,
